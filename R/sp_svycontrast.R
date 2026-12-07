@@ -37,7 +37,7 @@ sp_svycontrast <- function(dframe, vars_cat = NULL, vars_cont = NULL,
                            formula = NULL, popsize = NULL, subpopsize = NULL,
                            vartype = "local", jointprob = "overton",
                            statistics = "Mean", subset_local = FALSE,
-                           local_nbh = 8) {
+                           local_nbh = 4) {
   for (name in c("vars_cont", "vars_cat")) {
     value <- get(name)
     if (!is.null(value) && (!is.character(value) || !length(value) ||

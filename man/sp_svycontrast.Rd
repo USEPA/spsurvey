@@ -29,7 +29,7 @@ sp_svycontrast(
   jointprob = "overton",
   statistics = "Mean",
   subset_local = FALSE,
-  local_nbh = 8
+  local_nbh = 4
 )
 }
 \arguments{
@@ -280,7 +280,7 @@ estimation, contributions outside the subpopulation are set to zero.
 The default is \code{FALSE}.}
 
 \item{local_nbh}{Size of local neighborhoods used when `vartype = "local"`. The
-default is 8.}
+default is 4.}
 }
 \value{
 A \code{svystat} vector with \code{coef()} and \code{vcov()} methods.
