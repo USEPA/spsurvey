@@ -979,7 +979,7 @@ change_analysis <- function(dframe, vars_cat = NULL, vars_cont = NULL, test = "m
   if (!is.null(popsize) && vartype == "Local") {
     if (cluster_ind) {
       design_1$variables$wgt2 <- weights(design_1) / design_1$variables$wgt1
-      design_2$variables$wgt2 <- weights(design_2) / design_1$variables$wgt1
+      design_2$variables$wgt2 <- weights(design_2) / design_2$variables$wgt1
     } else {
       design_1$variables$wgt <- weights(design_1)
       design_2$variables$wgt <- weights(design_2)

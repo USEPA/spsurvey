@@ -321,3 +321,45 @@ test_that("one-level change padding stays internal and real Not Good survives", 
     }
   }
 })
+
+test_that("two-stage Local change uses each survey's calibrated stage-two weights", {
+  f <- change_covariance_fixture(clustered = TRUE, stratified = TRUE,
+    partial = TRUE, equal = TRUE, vartype = "Local")
+  f$first$weight1 <- ifelse(f$first$cluster %% 2 == 0, 1, 8)
+  f$second$weight1 <- ifelse(f$second$cluster %% 2 == 0, 1, 8)
+  second <- f$second[rev(seq_len(nrow(f$second))), ]
+  a <- f$args
+  a$dframe <- rbind(transform(f$first, year = "one"), transform(second, year = "two"))
+  a$test <- c("mean", "total")
+  a$popsize <- list(domain = c(A = 2100, B = 2100))
+  actual <- change_covariance_run(a)
+
+  standalone_args <- list(dframe = second, siteID = "siteID", weight = "weight",
+    stratumID = "stratum", clusterID = "cluster", weight1 = "weight1",
+    xcoord = "xc", ycoord = "yc", xcoord1 = "x1", ycoord1 = "y1",
+    popsize = a$popsize, vartype = "Local")
+  continuous <- do.call(cont_analysis, c(standalone_args,
+    list(vars = "y", statistics = c("Mean", "Total"))))
+  categorical <- do.call(cat_analysis, c(standalone_args, list(vars = "category")))
+
+  expect_equal(actual$contsum_mean$StdError_2, continuous$Mean$StdError,
+    tolerance = 1e-8)
+  expect_equal(actual$contsum_total$StdError_2, continuous$Total$StdError,
+    tolerance = 1e-8)
+  for (category in c("Good", "Poor")) {
+    paired <- actual$catsum[actual$catsum$Category == category, ]
+    reference <- categorical[categorical$Category == category, ]
+    expect_equal(paired$StdError.P_2, reference$StdError.P, tolerance = 1e-8)
+    expect_equal(paired$StdError.U_2, reference$StdError.U, tolerance = 1e-8)
+  }
+
+  second <- f$second[ave(f$second$siteID, f$second$cluster,
+    FUN = seq_along) <= 9L, ]
+  a$dframe <- rbind(transform(f$first, year = "one"), transform(second, year = "two"))
+  smaller <- change_covariance_run(a)
+  standalone_args$dframe <- second
+  continuous <- do.call(cont_analysis, c(standalone_args,
+    list(vars = "y", statistics = c("Mean", "Total"))))
+  expect_equal(smaller$contsum_total$StdError_2, continuous$Total$StdError,
+    tolerance = 1e-8)
+})
