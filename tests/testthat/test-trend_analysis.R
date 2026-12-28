@@ -111,6 +111,21 @@ test_that("mixed trend input errors distinguish unsupported options and missing 
   }
   expect_error(suppressMessages(trend_analysis(d, vars_cont = "y", model_cont = "LMM",
     siteID = "site", yearID = "year", weight = "w")), "Set invprboot = FALSE")
+  expect_error(run_mixed_trend(d, vars_cont = "y", model_cont = "LMM",
+    cont_rhs = "aux + (1 | site)"),
+    "cont_rhs must include Wyear as a fixed effect for y.", fixed = TRUE)
+})
+
+test_that("GLMM formula and slope errors use the public response name", {
+  d <- mixed_trend_data()
+  d$duplicate <- d$Wyear
+  expect_error(run_mixed_trend(d, vars_cat = "y_cat", model_cat = "GLMM",
+    subpops = "y_cat", cat_rhs = "aux + (1 | site)"),
+    "cat_rhs must include Wyear as a fixed effect for y_cat.", fixed = TRUE)
+  expect_error(run_mixed_trend(d, vars_cat = "y_cat", model_cat = "GLMM",
+    vars_cont = "y", cat_rhs = "duplicate + Wyear + (1 | site)",
+    cont_rhs = "y_cat + Wyear + (1 | site)"),
+    "Wyear could not be estimated for y_cat.", fixed = TRUE)
 })
 
 test_that("the default continuous trend uses SLR", {

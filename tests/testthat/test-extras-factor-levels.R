@@ -45,7 +45,27 @@ test_that("GREG risk returns a data frame when all domains are empty", {
     expect_s3_class(empty, "data.frame")
     expect_equal(nrow(empty), 0L)
     expect_identical(names(empty), names(full))
+    expected_types <- setNames(rep("double", length(names(empty))), names(empty))
+    expected_types[c("Type", "Subpopulation", "Response", "Stressor")] <- "character"
+    expect_identical(vapply(empty, typeof, character(1)), expected_types)
+    expected_types["nResp"] <- "integer"
+    expect_identical(vapply(full, typeof, character(1)), expected_types)
   }
+})
+
+test_that("padding warning filtering keeps a real warning for a matching domain", {
+  skip_if_not(identical(Sys.getenv("SPSURVEY_RUN_EXTRAS"), "true"))
+  d <- data.frame(id = rep(1:16, 2), year = rep(1:2, each = 16), weight = 2,
+    domain = factor(rep(c(rep(".spsurvey_padding", 8), rep("Other", 8)), 2)),
+    response = factor("Good"))
+  d$response[d$year == 1 & d$domain == ".spsurvey_padding"] <- NA
+  assign("warn_df", NULL, globalenv())
+  suppressWarnings(suppressMessages(change_analysis(d, vars_cat = "response",
+    subpops = "domain", surveyID = "year", siteID = "id", vartype = "SRS")))
+  warnings <- get("warn_df", globalenv())
+  expect_true(any(grepl('For subpopulation ".spsurvey_padding"',
+    warnings$warning, fixed = TRUE)))
+  expect_false(any(grepl('level ".spsurvey_padding"', warnings$warning, fixed = TRUE)))
 })
 
 test_that("categorical trend keeps a removed stratum as a declared level", {

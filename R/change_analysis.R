@@ -922,7 +922,7 @@ change_analysis <- function(dframe, vars_cat = NULL, vars_cont = NULL, test = "m
   will_pad <- names(categories)[lengths(categories) == 1L]
   responses <- category_columns(dframe, categories,
     c(unlist(design_names), surveyID, subpops, vars_cont,
-      category_popsize_columns(popsize), "wgt", "wgt1", "wgt2"), will_pad = will_pad)
+      category_popsize_columns(popsize), "wgt", "wgt1", "wgt2"))
   dframe <- responses$data
   vars_cat <- category_column_names(vars_cat, responses$columns)
 
@@ -1094,7 +1094,7 @@ change_analysis <- function(dframe, vars_cat = NULL, vars_cont = NULL, test = "m
 
   if (warn_ind && length(padded)) {
     synthetic_warning <- warn_df$indicator %in% c(padded, will_pad) &
-      grepl(paste0('"', padding, '"'), warn_df$warning, fixed = TRUE)
+      grepl(paste0('level "', padding, '"'), warn_df$warning, fixed = TRUE)
     warn_df <- warn_df[!synthetic_warning, , drop = FALSE]
     warn_ind <- nrow(warn_df) > 0L
   }

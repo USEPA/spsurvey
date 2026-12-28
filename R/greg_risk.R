@@ -21,6 +21,19 @@ greg_risk <- function(data, response_data, responses, stressors, response_levels
     relrisk = quote(log(t11 / (t11 + t21)) - log(t12 / (t12 + t22))),
     diffrisk = quote(t11 / (t11 + t21) - t12 / (t12 + t22)),
     attrisk = quote(log((t11 + t12 + t21 + t22) * t12 / ((t11 + t12) * (t12 + t22)))))
+  suffix <- if (kind == "diffrisk") "" else "_log"
+  results <- data.frame(Type = NA_character_, Subpopulation = NA_character_,
+    Response = NA_character_, Stressor = NA_character_, nResp = NA_real_, Estimate = NA_real_)
+  if (kind == "relrisk") {
+    results$Estimate_num <- NA_real_
+    results$Estimate_denom <- NA_real_
+  } else if (kind == "diffrisk") {
+    results$Estimate_StressPoor <- NA_real_
+    results$Estimate_StressGood <- NA_real_
+  }
+  for (name in c(paste0("StdError", suffix), paste0("MarginofError", suffix),
+                 paste0("LCB", conf, "Pct"), paste0("UCB", conf, "Pct"), "WeightTotal",
+                 paste0("Count_", labels), paste0("Prop_", labels))) results[[name]] <- NA_real_
   for (type in subpops) for (domain in greg_observed_domains(levels(data[[type]]), data[[type]])) {
     for (response in responses) for (stressor in stressors) {
       r <- response_data[[response]]
@@ -65,8 +78,13 @@ greg_risk <- function(data, response_data, responses, stressors, response_levels
           "Risk inference was set to NA; cell totals and proportions were retained.",
           c(type, domain, response))
       }
-      row <- data.frame(Type = type, Subpopulation = domain, Response = response,
-        Stressor = stressor, nResp = sum(keep), Estimate = estimate)
+      row <- results
+      row$Type <- type
+      row$Subpopulation <- domain
+      row$Response <- response
+      row$Stressor <- stressor
+      row$nResp <- sum(keep)
+      row$Estimate <- estimate
       if (kind == "relrisk") {
         row$Estimate_num <- risks[1]
         row$Estimate_denom <- risks[2]
@@ -74,7 +92,6 @@ greg_risk <- function(data, response_data, responses, stressors, response_levels
         row$Estimate_StressPoor <- risks[1]
         row$Estimate_StressGood <- risks[2]
       }
-      suffix <- if (kind == "diffrisk") "" else "_log"
       row[[paste0("StdError", suffix)]] <- se
       row[[paste0("MarginofError", suffix)]] <- critical * se
       row[[paste0("LCB", conf, "Pct")]] <- lower
@@ -86,21 +103,6 @@ greg_risk <- function(data, response_data, responses, stressors, response_levels
     }
   }
   greg_publish_warnings(warn_df)
-  if (!length(rows)) {
-    row <- data.frame(Type = character(), Subpopulation = character(),
-      Response = character(), Stressor = character(), nResp = numeric(), Estimate = numeric())
-    if (kind == "relrisk") {
-      row$Estimate_num <- numeric()
-      row$Estimate_denom <- numeric()
-    } else if (kind == "diffrisk") {
-      row$Estimate_StressPoor <- numeric()
-      row$Estimate_StressGood <- numeric()
-    }
-    suffix <- if (kind == "diffrisk") "" else "_log"
-    for (name in c(paste0("StdError", suffix), paste0("MarginofError", suffix),
-                   paste0("LCB", conf, "Pct"), paste0("UCB", conf, "Pct"), "WeightTotal",
-                   paste0("Count_", labels), paste0("Prop_", labels))) row[[name]] <- numeric()
-    return(row)
-  }
+  if (!length(rows)) return(results[0, , drop = FALSE])
   do.call(rbind, rows)
 }

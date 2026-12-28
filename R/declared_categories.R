@@ -21,7 +21,8 @@ declared_categories <- function(data, variables, reserve_total = FALSE,
   Filter(Negate(is.null), categories)
 }
 
-category_columns <- function(data, categories, protected = NULL, will_pad = NULL) {
+# Keep copy of protected columns
+category_columns <- function(data, categories, protected = NULL) {
   variables <- names(categories)
   columns <- setNames(variables, variables)
   for (variable in variables) {

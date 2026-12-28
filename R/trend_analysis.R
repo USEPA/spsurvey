@@ -765,7 +765,8 @@ trend_analysis <- function(dframe, vars_cat = NULL, vars_cont = NULL, subpops = 
       validation_data$Wyear <- dframe[[yearID]] - min(dframe[[yearID]])
       for (response in intersect(if (mixed_cat_active && !PO_ind_cat) vars_cat, names(dframe))) {
         mixed_errors <- c(mixed_errors, trend_mixed_formula_error(
-          response, cat_rhs, stratumID, validation_data, "cat_rhs", environment()
+          response, cat_rhs, stratumID, validation_data, "cat_rhs", environment(),
+          name = category_original_names(response, responses$columns)
         ))
       }
       for (response in intersect(if (mixed_cont_active && !PO_ind_cont) vars_cont, names(dframe))) {
@@ -1105,7 +1106,8 @@ trend_analysis <- function(dframe, vars_cat = NULL, vars_cont = NULL, subpops = 
           } else {
             model <- trend_mixed_formula(ivar, cat_rhs, stratumID, environment())
             estimates <- trend_mixed_estimates(
-              model, dframe, conf, TRUE, PO_ind_cat, siteID, yearID
+              model, dframe, conf, TRUE, PO_ind_cat, siteID, yearID,
+              category_original_names(ivar, responses$columns)
             )
             if (all(is.na(estimates))) {
               warn_df <- trend_category_warning(warn_df, itype, isubpop, ivar,
@@ -1277,7 +1279,7 @@ trend_analysis <- function(dframe, vars_cat = NULL, vars_cont = NULL, subpops = 
           } else {
             model <- trend_mixed_formula(ivar, cont_rhs, stratumID, environment())
             estimates <- trend_mixed_estimates(
-              model, dframe, conf, FALSE, PO_ind_cont, siteID, yearID
+              model, dframe, conf, FALSE, PO_ind_cont, siteID, yearID, ivar
             )
             mixed_cont[[length(mixed_cont) + 1L]] <- c(
               Type = itype, Subpopulation = isubpop, Indicator = ivar, estimates
@@ -1407,21 +1409,22 @@ trend_mixed_formula <- function(response, rhs, stratum, env) {
   stats::reformulate(c(rhs, stratum_term), response = as.name(response), env = env)
 }
 
-trend_mixed_formula_error <- function(response, rhs, stratum, data, argument, env) {
+trend_mixed_formula_error <- function(response, rhs, stratum, data,
+                                      argument, env, name = response) {
   tryCatch({
     formula <- trend_mixed_formula(response, rhs, stratum, env)
     # Newer lme4 versions warn when forwarding nobars() to reformulas.
     fixed <- suppressWarnings(lme4::nobars(formula))
     frame <- stats::model.frame(fixed, data, na.action = stats::na.pass)
     if (!"Wyear" %in% colnames(stats::model.matrix(fixed, frame))) {
-      paste0(argument, " must include Wyear as a fixed effect for ", response, ".")
+      paste0(argument, " must include Wyear as a fixed effect for ", name, ".")
     }
   }, error = function(e) {
-    paste0("Invalid ", argument, " for ", response, ": ", conditionMessage(e))
+    paste0("Invalid ", argument, " for ", name, ": ", conditionMessage(e))
   })
 }
 
-trend_mixed_estimates <- function(formula, data, conf, categorical, default, site, year) {
+trend_mixed_estimates <- function(formula, data, conf, categorical, default, site, year, name) {
   singular <- lme4::.makeCC(action = "warning",
     tol = eval(formals(lme4::isSingular)$tol, asNamespace("lme4")))
   if (categorical) {
@@ -1433,7 +1436,7 @@ trend_mixed_estimates <- function(formula, data, conf, categorical, default, sit
     response <- stats::model.response(parsed$fr)
     if (nrow(parsed$fr) && length(unique(response)) == 1L) {
       terms <- colnames(parsed$X)
-      trend_check_slope(terms, formula)
+      trend_check_slope(terms, name)
       random <- parsed$reTrms
       covariance <- lme4::mkVarCorr(1, cnms = random$cnms,
         nc = lengths(random$cnms), theta = random$theta,
@@ -1448,7 +1451,7 @@ trend_mixed_estimates <- function(formula, data, conf, categorical, default, sit
     fit <- lmer(formula, data = data,
       control = lmerControl(check.nobs.vs.nRE = "warning", check.conv.singular = singular))
   }
-  trend_check_slope(names(lme4::fixef(fit)), formula)
+  trend_check_slope(names(lme4::fixef(fit)), name)
 
   coefficients <- coef(summary(fit))
   terms <- rownames(coefficients)
@@ -1466,9 +1469,9 @@ trend_mixed_estimates <- function(formula, data, conf, categorical, default, sit
   setNames(c(fixed, values[layout$random], residual, extractAIC(fit)[2L]), layout$names)
 }
 
-trend_check_slope <- function(terms, formula) {
+trend_check_slope <- function(terms, name) {
   if (!"Wyear" %in% terms) {
-    stop("Wyear could not be estimated for ", all.vars(formula[[2L]])[1L], ".", call. = FALSE)
+    stop("Wyear could not be estimated for ", name, ".", call. = FALSE)
   }
 }
 
