@@ -41,7 +41,7 @@ via the `formula`, `popsize`, and `subpopsize` arguments.
 * Fixed a bug in `grts()` and `irs()` that returned an error when `n_over` was explicitly set to zero.
 * Fixed a bug in `grts()` and `irs()` that could produce incorrect design weights (`wgt`) when `legacy_sites` contained missing values in the stratification variable.
 * Fixed a bug in `change_analysis()` that could incorrectly scale repeat-visit covariance for stratified designs and continuous totals.
-* Fixed a bug in `change_analysis()` for two-stage designs (which specify `clusterID` and `weight1`) with `popsize` and `vartype = "Local" that procuded an explicit error message or yielded incorrect standard errors.
+* Fixed a bug in `change_analysis()` for two-stage designs (which specify `clusterID` and `weight1`) with `popsize` and `vartype = "Local"` that produced an explicit error message or yielded incorrect standard errors.
 * Fixed a bug in percentile estimation that ignored the local neighborhood variance when `vartype = "local"`.
 * Fixed a bug that omitted the covariance term in `diffrisk_analysis()`.
 * Fixed GLMM and LMM trend analysis with current versions of lme4, including
