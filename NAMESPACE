@@ -59,56 +59,70 @@ import(survey)
 importFrom(MASS,ginv)
 importFrom(boot,boot)
 importFrom(crossdes,find.BIB)
-importFrom(deldir,deldir)
-importFrom(deldir,tile.list)
-importFrom(grDevices,graphics.off)
-importFrom(grDevices,pdf)
-importFrom(grDevices,rainbow)
-importFrom(graphics,axis)
-importFrom(graphics,box)
-importFrom(graphics,legend)
-importFrom(graphics,lines)
-importFrom(graphics,mtext)
-importFrom(graphics,par)
-importFrom(graphics,plot)
-importFrom(graphics,points)
-importFrom(graphics,text)
-importFrom(graphics,title)
-importFrom(lme4,VarCorr)
-importFrom(lme4,glmer)
-importFrom(lme4,glmerControl)
-importFrom(lme4,lmer)
-importFrom(lme4,lmerControl)
+importFrom(deldir,
+  deldir,
+  tile.list
+)
+importFrom(grDevices,
+  graphics.off,
+  pdf,
+  rainbow
+)
+importFrom(graphics,
+  axis,
+  box,
+  legend,
+  lines,
+  mtext,
+  par,
+  plot,
+  points,
+  text,
+  title
+)
+importFrom(lme4,
+  VarCorr,
+  glmer,
+  glmerControl,
+  lmer,
+  lmerControl
+)
 importFrom(sampling,UPpivotal)
-importFrom(stats,addmargins)
-importFrom(stats,binomial)
-importFrom(stats,chisq.test)
-importFrom(stats,coef)
-importFrom(stats,confint)
-importFrom(stats,dist)
-importFrom(stats,dnorm)
-importFrom(stats,extractAIC)
-importFrom(stats,ftable)
-importFrom(stats,lm)
-importFrom(stats,median)
-importFrom(stats,model.frame)
-importFrom(stats,model.matrix)
-importFrom(stats,na.omit)
-importFrom(stats,na.pass)
-importFrom(stats,optimize)
-importFrom(stats,pchisq)
-importFrom(stats,pf)
-importFrom(stats,pnorm)
-importFrom(stats,qnorm)
-importFrom(stats,rnorm)
-importFrom(stats,runif)
-importFrom(stats,setNames)
-importFrom(stats,terms)
-importFrom(stats,update)
-importFrom(stats,var)
-importFrom(stats,weights)
-importFrom(survey,svymean)
-importFrom(survey,svytotal)
+importFrom(stats,
+  addmargins,
+  binomial,
+  chisq.test,
+  coef,
+  confint,
+  dist,
+  dnorm,
+  extractAIC,
+  ftable,
+  lm,
+  median,
+  model.frame,
+  model.matrix,
+  na.omit,
+  na.pass,
+  optimize,
+  pchisq,
+  pf,
+  pnorm,
+  qnorm,
+  rnorm,
+  runif,
+  setNames,
+  terms,
+  update,
+  var,
+  weights
+)
+importFrom(survey,
+  svymean,
+  svytotal
+)
 importFrom(units,set_units)
-importFrom(utils,combn)
-importFrom(utils,tail)
+importFrom(utils,
+  combn,
+  tail
+)

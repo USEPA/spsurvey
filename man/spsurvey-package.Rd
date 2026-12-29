@@ -42,6 +42,7 @@ Useful links:
 
 Authors:
 \itemize{
+  \item Michael Dumelle \email{Dumelle.Michael@epa.gov} (\href{https://orcid.org/0000-0002-3393-5529}{ORCID})
   \item Tom Kincaid
   \item Anthony (Tony) R. Olsen
   \item Marc Weber
