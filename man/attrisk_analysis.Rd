@@ -347,8 +347,8 @@ The analysis results. A data frame of population estimates for all combinations 
     \item{Stressor}{stressor variable}
     \item{nResp}{sample size}
     \item{Estimate}{attributable risk estimate}
-    \item{StdError_log}{attributable risk standard error (on the log scale)}
-    \item{MarginofError_log}{attributable risk margin of error (on the log scale)}
+    \item{StdError_log}{standard error of log(1 - attributable risk)}
+    \item{MarginofError_log}{margin of error on the log(1 - attributable risk) scale}
     \item{LCBxxPct}{xx\% (default 95\%) lower confidence bound}
     \item{UCBxxPct}{xx\% (default 95\%) upper confidence bound}
     \item{WeightTotal}{sum of design weights}
@@ -387,6 +387,14 @@ variable will have little or no impact on the probability that the response
 variable is in poor condition.  Attributable risk values close to one
 indicate that removing the stressor variable will result in extensive
 reduction of the probability that the response variable is in poor condition.
+With finite, nonnegative estimated cell totals, the formula is defined only
+when the estimated response-Poor and stressor-Good totals are positive. If
+the response-Poor/stressor-Good cell total is zero, the estimate is 1; if
+the stressor-Poor total is zero, the estimate is 0. The standard error and
+confidence limits are unavailable at these boundary values. A negative or
+non-finite estimated cell total, or a zero required total, gives an NA
+estimate and uncertainty. The reported standard error and margin of error
+are on the log(1 - attributable risk) scale.
 }
 
 \section{GREG estimation}{

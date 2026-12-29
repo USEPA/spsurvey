@@ -766,22 +766,13 @@ attrisk_analysis <- function(dframe, vars_response, vars_stressor, response_leve
           # tst_resp/subpop_ind_full support subset_local = FALSE: tst_resp
           # is every site with non-missing response and stressor values,
           # regardless of subpopulation, and subpop_ind_full flags which of
-          # those sites are actually in this subpopulation. tst itself is
-          # left untouched, since it still determines the point estimate
-          # (wgt_total/popsize_hat); only the rows fed to attrisk_var()
+          # those sites are actually in this subpopulation. tst itself still
+          # determines the point estimate; only the rows fed to attrisk_var()
           # for the variance calculation change under subset_local.
 
           tst_resp <- !is.na(dframe[, ivar_r]) & !is.na(dframe[, ivar_s])
           subpop_ind_full <- as.numeric(!is.na(dframe[, itype]) &
             dframe[, itype] == isubpop)
-
-          # Compute sum of the weights
-
-          if (cluster_ind) {
-            popsize_hat <- sum(wgt1[tst] * wgt2[tst])
-          } else {
-            popsize_hat <- sum(wgt[tst])
-          }
 
           # Assign response variable values
 
@@ -800,322 +791,140 @@ attrisk_analysis <- function(dframe, vars_response, vars_stressor, response_leve
           # Branch to handle stratified and unstratified data
           #
 
+          # Initialize each response/stressor result before applying the rule.
+
+          ar <- NA_real_
+          theta <- NA_real_
+          arlog_se <- NA_real_
+          # Build the combined cell table before calculating any covariance.
+
           if (stratum_ind) {
-            #
-            # Begin the section for stratified data
-            #
-
-            # Initialize variables for all strata combined
-
             wgt_total <- 0
-            varest <- 0
-
-            #
-            # Begin the subsection for individual strata
-            #
-
-            for (i in 1:nstrata) {
-              # Calculate required values
-
+            for (i in seq_len(nstrata)) {
               stratum_i <- tst & stratumID == stratum_levels[i]
-              response_st <- response[stratum_i]
-              stressor_st <- stressor[stratum_i]
-              if (cluster_ind) {
-                wgt1_st <- wgt1[stratum_i]
-                wgt2_st <- wgt2[stratum_i]
-              } else {
-                wgt_st <- wgt[stratum_i]
-              }
-
-              # Compute the 2x2 table of weight totals
-
               wgt_total_st <- svytable(make.formula(paste(
-                ivar_r, "+",
-                ivar_s
+                ivar_r, "+", ivar_s
               )), design = subset(response_design, stratum_i))
-
-              # Calculate the variance-covariance estimate for the cell and
-              # marginal totals
-
-              if (cluster_ind) {
-                cluster_data <- if (subset_local || vartype != "Local") stratum_i else tst_resp & stratumID == stratum_levels[i]
-                temp <- attrisk_var(
-                  response[cluster_data], stressor[cluster_data],
-                  response_levels[[ivar_r]], stressor_levels[[ivar_s]],
-                  wgt2[cluster_data], xcoord[cluster_data], ycoord[cluster_data],
-                  stratum_ind, stratum_levels[i], cluster_ind,
-                  clusterID[cluster_data], wgt1[cluster_data], xcoord1[cluster_data],
-                  ycoord1[cluster_data], vartype, warn_ind, warn_df, warn_vec,
-                  subset_local = subset_local,
-                  subpop_ind = subpop_ind_full[cluster_data],
-                  local_nbh = local_nbh, local_context = local_context)
-              } else {
-                # stratum_data_i is the row mask actually fed to
-                # attrisk_var(): under subset_local = TRUE it's identical to
-                # stratum_i (domain members only); under
-                # FALSE it widens to every site in this stratum with a
-                # usable response and stressor value, and subpop_ind_full
-                # tells attrisk_var() which of those rows are real domain
-                # members so it can zero out the rest.
-                stratum_data_i <- if (subset_local) {
-                  stratum_i
-                } else {
-                  tst_resp & stratumID == stratum_levels[i]
-                }
-                temp <- attrisk_var(response[stratum_data_i],
-                  stressor[stratum_data_i],
-                  response_levels[[ivar_r]], stressor_levels[[ivar_s]],
-                  wgt[stratum_data_i], xcoord[stratum_data_i],
-                  ycoord[stratum_data_i],
-                  stratum_ind, stratum_levels[i], cluster_ind,
-                  vartype = vartype, warn_ind = warn_ind, warn_df = warn_df,
-                  warn_vec = warn_vec, subset_local = subset_local,
-                  subpop_ind = subpop_ind_full[stratum_data_i],
-                  local_nbh = local_nbh, local_context = local_context)
-              }
-              varest.st <- temp$varest
-              warn_ind <- temp$warn_ind
-              warn_df <- temp$warn_df
-
-              # Add estimates to the variables for all strata combined
-
               wgt_total <- wgt_total + wgt_total_st
-              varest <- varest + varest.st
-
-              #
-              # End the subsection for individual strata
-              #
             }
-
-            # Add margins to the wgt_total table
-
-            wgt_total <- risk_addmargins(wgt_total, margin_label)
-
-            # Assign cell weight totals
-
-            total1 <- wgt_total[
-              response_levels[[ivar_r]][1],
-              stressor_levels[[ivar_s]][1]
-            ]
-            total2 <- wgt_total[
-              response_levels[[ivar_r]][2],
-              stressor_levels[[ivar_s]][1]
-            ]
-            total3 <- wgt_total[
-              response_levels[[ivar_r]][1],
-              stressor_levels[[ivar_s]][2]
-            ]
-            total4 <- wgt_total[
-              response_levels[[ivar_r]][2],
-              stressor_levels[[ivar_s]][2]
-            ]
-
-            # Calculate the estimate of attributable risk for all strata
-            # combined
-
-            if (total2 == 0 || total4 == 0) {
-              ar <- NA
-              warn_ind <- TRUE
-              temp <- ifelse(total2 == 0, stressor_levels[[ivar_s]][1], stressor_levels[[ivar_s]][2])
-              warn <- paste("Since there are no observations for level \"", temp, "\" of the stressor \nvariable, the attributable risk estimate and its standard error cannot be \ncalculated for stratum \"", stratum_levels[i], "\".  Also, the stratum \nwas removed from the analysis.\n", sep = "")
-              act <- paste("The attributable risk estimate and its standard error were not calculated for \nstratum \"", stratum_levels[i], "\".  Also, the stratum was removed from \nthe analysis.\n", sep = "")
-              warn_df <- rbind(warn_df, data.frame(
-                func = I(fname),
-                subpoptype = warn_vec[1], subpop = warn_vec[2],
-                indicator = warn_vec[3], stratum = NA, warning = I(warn),
-                action = I(act)
-              ))
-            } else if (total1 == 0 && total3 != 0) {
-              ar <- 0
-              warn_ind <- TRUE
-              warn <- paste("Since there are no observations for the cell defined by level \"", response_levels[[ivar_r]][1], "\" \nof the response variable and level \"", stressor_levels[[ivar_s]][1], "\" of the stressor \nvariable, the attributable risk estimate is zero and standard error of the attributable \nrisk estimate cannot be calculated for stratum \"", stratum_levels[i], "\".  \nAlso, the stratum was removed from the analysis.\n", sep = "")
-              act <- paste("Standard error of the attributable risk estimate was not calculated for stratum \n\"", stratum_levels[i], "\".  Also, the stratum was removed from the \nanalysis.\n", sep = "")
-              warn_df <- rbind(warn_df, data.frame(
-                func = I(fname),
-                subpoptype = warn_vec[1], subpop = warn_vec[2],
-                indicator = warn_vec[3], stratum = NA, warning = I(warn),
-                action = I(act)
-              ))
-            } else if (total1 == 0 && total3 == 0) {
-              ar <- NA
-              warn_ind <- TRUE
-              warn <- paste("Since there are no observations for the cell defined by level \"", response_levels[[ivar_r]][1], "\" \nof the response variable and level \"", stressor_levels[[ivar_s]][1], "\" of the stressor \nvariable and for the cell defined by level \"", response_levels[[ivar_r]][1], "\" of the \nresponse variable and level \"", stressor_levels[[ivar_s]][2], "\" of the stressor variable, \nthe attributable risk estimate and its standard error cannot be calculated for \nstratum \"", stratum_levels[i], "\".  Also, the stratum was removed from \nthe analysis.\n", sep = "")
-              act <- paste("The attributable risk estimate and its standard error were not calculated for \nstratum \"", stratum_levels[i], "\".  Also, the stratum was removed from \nthe analysis.\n", sep = "")
-              warn_df <- rbind(warn_df, data.frame(
-                func = I(fname),
-                subpoptype = warn_vec[1], subpop = warn_vec[2],
-                indicator = warn_vec[3], stratum = NA, warning = I(warn),
-                action = I(act)
-              ))
-            } else if (total3 == 0) {
-              ar <- NA
-              warn_ind <- TRUE
-              warn <- paste("Since there are no observations for the cell defined by level \"", response_levels[[ivar_r]][1], "\" \nof the response variable and level \"", stressor_levels[[ivar_s]][2], "\" of the stressor \nvariable, the attributable risk estimate and its standard error cannot be \ncalculated for stratum \"", stratum_levels[i], "\".  Also, the stratum \nwas removed from the analysis.\n", sep = "")
-              act <- paste("The attributable risk estimate and its standard error were not calculated for \nstratum \"", stratum_levels[i], "\".  Also, the stratum was removed from \nthe analysis.\n", sep = "")
-              warn_df <- rbind(warn_df, data.frame(
-                func = I(fname),
-                subpoptype = warn_vec[1], subpop = warn_vec[2],
-                indicator = warn_vec[3], stratum = NA, warning = I(warn),
-                action = I(act)
-              ))
-            } else {
-              theta <- (popsize_hat * total3) / ((total1 + total3) * (total3 +
-                total4))
-              ar <- 1 - theta
-            }
-
-            # Calculate the standard error estimate of the log of attributable
-            # risk for all strata combined
-
-            if (total3 == 0 || (total1 + total3) == 0 || (total3 + total4) == 0) {
-              arlog_se <- NA
-            } else {
-              pder <- numeric(4)
-              pder[1] <- 1 / popsize_hat - 1 / (total1 + total3)
-              pder[2] <- 1 / popsize_hat
-              pder[3] <- 1 / popsize_hat + 1 / total3 - 1 / (total1 + total3) -
-                1 / (total3 + total4)
-              pder[4] <- 1 / popsize_hat - 1 / (total3 + total4)
-              pder <- 1 / c(total1, -total2, -total3, total4)
-              arlog_se <- sqrt(risk_variance(t(pder) %*% varest %*% pder, pder, varest))
-            }
-
-            #
-            # End the section for stratified data
-            #
           } else {
-            #
-            # Begin the section for unstratified data
-            #
-
-            # Check whether the vector of response values contains a single
-            # element
-
             if (nresp == 1) {
               stop("\nEstimates cannot be calculated since the vector of response values contains a \nsingle element.")
             }
-
-            # Compute the 2x2 table of weight totals
-
-            wgt_total <- risk_addmargins(svytable(
+            wgt_total <- svytable(
               make.formula(paste(ivar_r, "+", ivar_s)),
               design = subset(response_design, tst)
-            ), margin_label)
+            )
+          }
+          wgt_total <- risk_addmargins(wgt_total, margin_label)
 
-            # Assign cell weight totals
+          # The direct cell order is t11, t21, t12, t22; the shared rule uses
+          # GREG order, t11, t12, t21, t22.
 
-            total1 <- wgt_total[
-              response_levels[[ivar_r]][1],
-              stressor_levels[[ivar_s]][1]
-            ]
-            total2 <- wgt_total[
-              response_levels[[ivar_r]][2],
-              stressor_levels[[ivar_s]][1]
-            ]
-            total3 <- wgt_total[
-              response_levels[[ivar_r]][1],
-              stressor_levels[[ivar_s]][2]
-            ]
-            total4 <- wgt_total[
-              response_levels[[ivar_r]][2],
-              stressor_levels[[ivar_s]][2]
-            ]
+          total1 <- wgt_total[
+            response_levels[[ivar_r]][1], stressor_levels[[ivar_s]][1]
+          ]
+          total2 <- wgt_total[
+            response_levels[[ivar_r]][2], stressor_levels[[ivar_s]][1]
+          ]
+          total3 <- wgt_total[
+            response_levels[[ivar_r]][1], stressor_levels[[ivar_s]][2]
+          ]
+          total4 <- wgt_total[
+            response_levels[[ivar_r]][2], stressor_levels[[ivar_s]][2]
+          ]
+          cells <- c(total1, total3, total2, total4)
+          boundary <- attrisk_boundary(cells)
+          ar <- boundary$estimate
 
-            # Calculate the estimate of attributable risk
+          if (!boundary$proceed) {
+            boundary_msg <- attrisk_boundary_warning(boundary,
+              response_levels[[ivar_r]], stressor_levels[[ivar_s]])
+            warn_ind <- TRUE
+            warn_df <- rbind(warn_df, data.frame(
+              func = I(fname),
+              subpoptype = warn_vec[1], subpop = warn_vec[2],
+              indicator = warn_vec[3], stratum = NA,
+              warning = I(boundary_msg$warning), action = I(boundary_msg$action)
+            ))
+          } else {
+            N <- sum(cells)
+            theta <- N * total3 / ((total1 + total3) * (total3 + total4))
 
-            if (total3 == 0 & total1 != 0 & total4 != 0) {
-              ar <- 0
-              warn_ind <- TRUE
-              warn <- paste("Since there are no observations for the cell defined by level \"", response_levels[[ivar_r]][1], "\" \nof the response variable and level \"", stressor_levels[[ivar_s]][2], "\" of the stressor variable, \nthe attributable risk estimate is zero and standard error of the attributable risk \nestimate cannot be calculated.\n", sep = "")
-              act <- "Standard error of the attributable risk estimate was not calculated.\n"
-              warn_df <- rbind(warn_df, data.frame(
-                func = I(fname),
-                subpoptype = warn_vec[1], subpop = warn_vec[2],
-                indicator = warn_vec[3], stratum = NA, warning = I(warn),
-                action = I(act)
-              ))
-            } else if ((total1 + total3) == 0) {
-              ar <- NA
-              warn_ind <- TRUE
-              warn <- paste("Since there are no observations for level \"", response_levels[[ivar_r]][1], "\" of the response \nvariable, the attributable risk estimate and its standard error cannot be \ncalculated.\n", sep = "")
-              act <- "The attributable risk estimate and its standard error were not calculated.\n"
-              warn_df <- rbind(warn_df, data.frame(
-                func = I(fname),
-                subpoptype = warn_vec[1], subpop = warn_vec[2],
-                indicator = warn_vec[3], stratum = NA, warning = I(warn),
-                action = I(act)
-              ))
-            } else if ((total3 + total4) == 0) {
-              ar <- NA
-              warn_ind <- TRUE
-              warn <- paste("Since there are no observations for level \"", stressor_levels[[ivar_s]][2], "\" of the stressor \nvariable, the attributable risk estimate and its standard error cannot be \ncalculated.\n", sep = "")
-              act <- "The attributable risk estimate and its standard error were not calculated.\n"
-              warn_df <- rbind(warn_df, data.frame(
-                func = I(fname),
-                subpoptype = warn_vec[1], subpop = warn_vec[2],
-                indicator = warn_vec[3], stratum = NA, warning = I(warn),
-                action = I(act)
-              ))
+            if (stratum_ind) {
+              # Pool first, then calculate covariance only for an interior
+              # estimate. A zero cell in one stratum does not remove it.
+              varest <- 0
+              for (i in seq_len(nstrata)) {
+                stratum_i <- tst & stratumID == stratum_levels[i]
+                # Pass the matching domain flags with the variance rows.
+                if (cluster_ind) {
+                  cluster_data <- if (subset_local || vartype != "Local") {
+                    stratum_i
+                  } else {
+                    tst_resp & stratumID == stratum_levels[i]
+                  }
+                  temp <- attrisk_var(
+                    response[cluster_data], stressor[cluster_data],
+                    response_levels[[ivar_r]], stressor_levels[[ivar_s]],
+                    wgt2[cluster_data], xcoord[cluster_data], ycoord[cluster_data],
+                    stratum_ind, stratum_levels[i], cluster_ind,
+                    clusterID[cluster_data], wgt1[cluster_data], xcoord1[cluster_data],
+                    ycoord1[cluster_data], vartype, warn_ind, warn_df, warn_vec,
+                    subset_local = subset_local,
+                    subpop_ind = subpop_ind_full[cluster_data],
+                    local_nbh = local_nbh, local_context = local_context)
+                } else {
+                  stratum_data_i <- if (subset_local) stratum_i else {
+                    tst_resp & stratumID == stratum_levels[i]
+                  }
+                  temp <- attrisk_var(response[stratum_data_i], stressor[stratum_data_i],
+                    response_levels[[ivar_r]], stressor_levels[[ivar_s]],
+                    wgt[stratum_data_i], xcoord[stratum_data_i], ycoord[stratum_data_i],
+                    stratum_ind, stratum_levels[i], cluster_ind,
+                    vartype = vartype, warn_ind = warn_ind, warn_df = warn_df,
+                    warn_vec = warn_vec, subset_local = subset_local,
+                    subpop_ind = subpop_ind_full[stratum_data_i],
+                    local_nbh = local_nbh, local_context = local_context)
+                }
+                varest <- varest + temp$varest
+                warn_ind <- temp$warn_ind
+                warn_df <- temp$warn_df
+              }
             } else {
-              theta <- (popsize_hat * total3) / ((total1 + total3) * (total3 +
-                total4))
-              ar <- 1 - theta
-            }
-
-            # Determine whether the standard error can be calculated
-
-            if (total3 == 0 || (total1 + total3) == 0 || (total3 + total4) == 0) {
-              arlog_se <- NA
-            } else {
-              # Calculate the variance-covariance estimate for the cell totals
-
               if (cluster_ind) {
                 cluster_data <- if (subset_local || vartype != "Local") tst else tst_resp
                 temp <- attrisk_var(
                   response[cluster_data], stressor[cluster_data],
                   response_levels[[ivar_r]], stressor_levels[[ivar_s]],
-                  wgt2[cluster_data], xcoord[cluster_data], ycoord[cluster_data], stratum_ind, NULL,
-                  cluster_ind, clusterID[cluster_data], wgt1[cluster_data], xcoord1[cluster_data],
-                  ycoord1[cluster_data], vartype, warn_ind, warn_df, warn_vec,
+                  wgt2[cluster_data], xcoord[cluster_data], ycoord[cluster_data],
+                  stratum_ind, NULL, cluster_ind, clusterID[cluster_data],
+                  wgt1[cluster_data], xcoord1[cluster_data], ycoord1[cluster_data],
+                  vartype, warn_ind, warn_df, warn_vec,
                   subset_local = subset_local,
                   subpop_ind = subpop_ind_full[cluster_data],
                   local_nbh = local_nbh, local_context = local_context)
               } else {
-                # data_tst mirrors stratum_data_i above: domain-only under
-                # TRUE, every site with a usable response and stressor
-                # value under FALSE, with subpop_ind_full marking the real
-                # domain members.
                 data_tst <- if (subset_local) tst else tst_resp
                 temp <- attrisk_var(response[data_tst], stressor[data_tst],
                   response_levels[[ivar_r]], stressor_levels[[ivar_s]],
                   wgt[data_tst], xcoord[data_tst], ycoord[data_tst],
                   stratum_ind, NULL, cluster_ind,
-                  vartype = vartype, warn_ind = warn_ind,
-                  warn_df = warn_df, warn_vec = warn_vec,
-                  subset_local = subset_local,
+                  vartype = vartype, warn_ind = warn_ind, warn_df = warn_df,
+                  warn_vec = warn_vec, subset_local = subset_local,
                   subpop_ind = subpop_ind_full[data_tst],
                   local_nbh = local_nbh, local_context = local_context)
               }
               varest <- temp$varest
               warn_ind <- temp$warn_ind
               warn_df <- temp$warn_df
-
-              # Calculate the standard error estimate of the log of theta
-
-              pder <- numeric(4)
-              pder[1] <- 1 / popsize_hat - 1 / (total1 + total3)
-              pder[2] <- 1 / popsize_hat
-              pder[3] <- 1 / popsize_hat + 1 / total3 - 1 / (total1 + total3) -
-                1 / (total3 + total4)
-              pder[4] <- 1 / popsize_hat - 1 / (total3 + total4)
-              arlog_se <- sqrt(risk_variance(t(pder) %*% varest %*% pder, pder, varest))
             }
 
-            #
-            # End section for unstratified data
-            #
+            pder <- attrisk_log_gradient(cells)
+            arlog_se <- sqrt(risk_variance(
+              t(pder) %*% varest %*% pder, pder, varest))
+            ar <- 1 - theta
           }
-
           # Calculate confidence limits for the estimate of attributable risk
 
           if (is.na(arlog_se)) {

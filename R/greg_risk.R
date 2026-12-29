@@ -1,3 +1,95 @@
+attrisk_boundary <- function(cells) {
+  names(cells) <- c("t11", "t12", "t21", "t22")
+  invalid <- !is.finite(cells) | cells < 0
+  if (any(invalid)) {
+    return(list(row = 1L, proceed = FALSE, estimate = NA_real_,
+      invalid = which(invalid), missing = character()))
+  }
+
+  response_poor <- cells["t11"] + cells["t12"]
+  stressor_good <- cells["t12"] + cells["t22"]
+  missing <- c(if (response_poor == 0) "response_poor",
+    if (stressor_good == 0) "stressor_good")
+  if (length(missing)) {
+    return(list(row = 2L, proceed = FALSE, estimate = NA_real_,
+      invalid = integer(), missing = missing))
+  }
+  if (cells["t12"] == 0) {
+    return(list(row = 3L, proceed = FALSE, estimate = 1,
+      invalid = integer(), missing = character()))
+  }
+  if (cells["t11"] + cells["t21"] == 0) {
+    return(list(row = 4L, proceed = FALSE, estimate = 0,
+      invalid = integer(), missing = character()))
+  }
+
+  list(row = 5L, proceed = TRUE, estimate = NA_real_,
+    invalid = integer(), missing = character())
+}
+
+attrisk_boundary_warning <- function(boundary, response_levels, stressor_levels,
+                                     stressor_name = NULL) {
+  action_na <- "The attributable risk estimate and its uncertainty were set to NA.\n"
+  stressor_label <- function(level) {
+    name <- if (is.null(stressor_name)) "" else paste0(' "', stressor_name, '"')
+    paste0("stressor", name, ' level "', level, '"')
+  }
+  if (boundary$row == 1L) {
+    cell_labels <- c(
+      paste0('response level "', response_levels[1], '" and stressor level "', stressor_levels[1], '"'),
+      paste0('response level "', response_levels[1], '" and stressor level "', stressor_levels[2], '"'),
+      paste0('response level "', response_levels[2], '" and stressor level "', stressor_levels[1], '"'),
+      paste0('response level "', response_levels[2], '" and stressor level "', stressor_levels[2], '"'))
+    affected <- cell_labels[boundary$invalid]
+    noun <- if (length(affected) == 1L) "cell total" else "cell totals"
+    verb <- if (length(affected) == 1L) "is" else "are"
+    warning <- paste0("The estimated ", noun, " for ", paste(affected, collapse = "; "),
+      " ", verb, " negative or non-finite.\n")
+    return(list(warning = warning, action = action_na))
+  }
+
+  if (boundary$row == 2L) {
+    missing <- character()
+    if ("response_poor" %in% boundary$missing) {
+      missing <- c(missing, paste0('response level "', response_levels[1], '"'))
+    }
+    if ("stressor_good" %in% boundary$missing) {
+      missing <- c(missing, stressor_label(stressor_levels[2]))
+    }
+    noun <- if (length(missing) == 1L) "total" else "totals"
+    verb <- if (length(missing) == 1L) "is" else "are"
+    warning <- paste0("The estimated ", noun, " for ", paste(missing, collapse = " and "),
+      " ", verb, " zero, so the attributable risk estimate is undefined.\n")
+    return(list(warning = warning, action = action_na))
+  }
+
+  if (boundary$row == 3L) {
+    warning <- paste0("The estimated cell total for response level \"", response_levels[1],
+      "\" and ", stressor_label(stressor_levels[2]),
+      " is zero; the attributable risk estimate is 1, but its uncertainty cannot be calculated.\n")
+    action <- "The estimate is 1; its standard error and confidence bounds were set to NA.\n"
+    return(list(warning = warning, action = action))
+  }
+
+  warning <- paste0("The estimated total for ", stressor_label(stressor_levels[1]),
+    " is zero; the attributable risk estimate is 0, but its uncertainty cannot be calculated.\n")
+  action <- "The estimate is 0; its standard error and confidence bounds were set to NA.\n"
+  list(warning = warning, action = action)
+}
+
+attrisk_log_gradient <- function(cells) {
+  # Input is in GREG order (t11, t12, t21, t22); output matches attrisk_var().
+  t11 <- cells[1]
+  t12 <- cells[2]
+  t21 <- cells[3]
+  t22 <- cells[4]
+  N <- sum(cells)
+  A <- t11 + t12
+  B <- t12 + t22
+  c(1 / N - 1 / A, 1 / N,
+    1 / N + 1 / t12 - 1 / A - 1 / B, 1 / N - 1 / B)
+}
+
 greg_publish_warnings <- function(warn_df) {
   if (!is.null(warn_df) && nrow(warn_df)) {
     warn_df <<- warn_df
@@ -48,12 +140,17 @@ greg_risk <- function(data, response_data, responses, stressors, response_levels
       warn_df <- est$warn_df
       cells <- est$estimate
       total <- sum(cells)
-      risks <- cells[1:2] / (cells[1:2] + cells[3:4])
-      valid <- all(is.finite(cells)) && all(cells >= 0) &&
-        all(cells[1:2] + cells[3:4] > 0)
-      if (kind == "relrisk") valid <- valid && all(cells[1:2] > 0)
-      if (kind == "attrisk") valid <- valid && cells[2] > 0 && sum(cells[1:2]) > 0
       estimate <- se <- lower <- upper <- NA_real_
+      if (kind == "attrisk") {
+        boundary <- attrisk_boundary(cells)
+        valid <- boundary$proceed
+        estimate <- boundary$estimate
+      } else {
+        risks <- cells[1:2] / (cells[1:2] + cells[3:4])
+        valid <- all(is.finite(cells)) && all(cells >= 0) &&
+          all(cells[1:2] + cells[3:4] > 0)
+        if (kind == "relrisk") valid <- valid && all(cells[1:2] > 0)
+      }
       if (valid) {
         transformed <- risk_contrast(greg_stat(cells, est$covariance, c("t11", "t12", "t21", "t22")), expression)
         value <- as.numeric(stats::coef(transformed))
@@ -72,6 +169,10 @@ greg_risk <- function(data, response_data, responses, stressors, response_levels
           lower <- ci[1]
           upper <- ci[2]
         }
+      } else if (kind == "attrisk" && boundary$row != 1L) {
+        boundary_warning <- attrisk_boundary_warning(boundary, rl, sl, stressor)
+        warn_df <- greg_warning(warn_df, boundary_warning$warning,
+          boundary_warning$action, c(type, domain, response))
       } else {
         warn_df <- greg_warning(warn_df,
           "Calibrated risk cells do not support the requested ratio or logarithmic transformation.",

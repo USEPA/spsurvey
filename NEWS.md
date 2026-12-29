@@ -32,6 +32,8 @@ via the `formula`, `popsize`, and `subpopsize` arguments.
 * Fixed a bug that affected confidence intervals for totals of categorical response variables with only a single group when using `"SRS"`, `"HT"`, and `"YG"` variance estimators.
 * Fixed a bug that affected repeat-visit covariances in `change_analysis()` for categorical response variables with only a single group.
 * Fixed a bug that occurred in the risk analysis functions when a response or stressor category was named `"Sum"`.
+* Fixed bugs in `attrisk_analysis()` for handling boundaries (i.e., contingency cells with zero sampled sites). 
+* Fixed a bug in `attrisk_analysis()` that could yield incorrect standard errors for designs with `stratumID`.
 * Fixed a bug that did not account for estimated stratum sizes when estimating means with the local neighborhood variance. 
 * Fixed a bug that prevented `grts()` and `irs()` from accepting auxiliary columns with units from `units`.
 * Fixed a bug in `irs()` that prevented minimum-distance retries from updating the selected sample.
